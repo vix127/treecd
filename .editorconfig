@@ -1,0 +1,6 @@
+root = true
+
+[*.cs]
+# Report unused using directives as build errors, so dead imports cannot creep
+# back in. Requires GenerateDocumentationFile, which is set in Directory.Build.props.
+dotnet_diagnostic.IDE0005.severity = warning

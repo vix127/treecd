@@ -2,6 +2,8 @@ using TreeCD.FileSystem;
 using TreeCD.Navigation;
 using Xunit;
 
+namespace TreeCD.Tests;
+
 public class TreeNavigatorTests
 {
     [Fact]

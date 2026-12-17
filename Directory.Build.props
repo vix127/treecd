@@ -1,0 +1,21 @@
+<Project>
+
+  <PropertyGroup>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!--
+      Generating the documentation file is what enables the IDE0005 analyzer
+      ("remove unnecessary usings"), which needs a compiler pass that only runs
+      when documentation output is requested. CS1591 is suppressed because this
+      is an application rather than a published library, so undocumented public
+      members are not an error.
+    -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+</Project>

@@ -1,4 +1,3 @@
-using System.Collections;
 using TreeCD.FileSystem;
 using TreeCD.Tree;
 
@@ -194,7 +193,7 @@ public sealed class TreeNavigator
         }
     }
 
-    private bool IsCyclic(FileSystemNode node)
+    private static bool IsCyclic(FileSystemNode node)
     {
         return node.Ancestors.Any(ancestor =>
             string.Equals(ancestor.CanonicalPath, node.CanonicalPath, StringComparison.OrdinalIgnoreCase));

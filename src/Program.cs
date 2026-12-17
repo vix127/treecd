@@ -1,10 +1,7 @@
 using CommandLine;
-using Spectre.Console;
-using System.IO;
 using TreeCD.CommandLine;
 using TreeCD.FileSystem;
 using TreeCD.Input;
-using TreeCD.Tree;
 
 namespace TreeCD;
 
@@ -14,11 +11,7 @@ public static class Program
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
-        new Parser(settings =>
-        {
-            settings.AutoHelp = false;
-            settings.AutoVersion = false;
-        }).ParseArguments<Options>(args)
+        ParserFactory.Create().ParseArguments<Options>(args)
             .WithParsed(static options =>
             {
                 if (options.Help)
@@ -94,7 +87,16 @@ public static class Program
                 Console.WriteLine(selectedPath);
                 Environment.Exit(0);
             })
-            .WithNotParsed(_ => Environment.Exit(2));
+            .WithNotParsed(errors =>
+            {
+                foreach (var error in errors)
+                {
+                    Console.Error.WriteLine($"treecd: {ErrorMessages.Describe(error)}");
+                }
+
+                Console.Error.WriteLine("Try 'treecd --help' for more information.");
+                Environment.Exit(2);
+            });
 
         return -1;
     }
