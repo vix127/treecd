@@ -9,9 +9,11 @@ namespace TreeCD.Rendering;
 /// </summary>
 public static class TreeRenderer
 {
-    public static void Render(TreeNavigator navigator, IAnsiConsole? console = null)
+    public static void Render(TreeNavigator navigator, IAnsiConsole console)
     {
-        console ??= AnsiConsole.Console;
+        ArgumentNullException.ThrowIfNull(navigator);
+        ArgumentNullException.ThrowIfNull(console);
+
         try { console.Clear(); } catch { }
 
         if (!SafeConsole(out var windowWidth, out var windowHeight))

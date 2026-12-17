@@ -1,6 +1,3 @@
-using System.Collections;
-using TreeCD.FileSystem;
-
 namespace TreeCD.Tree;
 
 /// <summary>
@@ -29,7 +26,8 @@ public sealed class FileSystemNode
         get
         {
             var trimmed = FullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            return string.IsNullOrEmpty(trimmed) ? FullPath : Path.GetFileName(trimmed);
+            var name = Path.GetFileName(trimmed);
+            return string.IsNullOrEmpty(name) ? FullPath : name;
         }
     }
 

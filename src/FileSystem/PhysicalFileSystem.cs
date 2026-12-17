@@ -13,7 +13,6 @@ public sealed class PhysicalFileSystem : IFileSystem
         {
             var info = new DirectoryInfo(directory);
             entries.Add(new FileSystemEntry(
-                info.Name,
                 info.FullName,
                 IsDirectory: true,
                 IsReparsePoint: info.Attributes.HasFlag(FileAttributes.ReparsePoint)));
@@ -23,7 +22,6 @@ public sealed class PhysicalFileSystem : IFileSystem
         {
             var info = new FileInfo(file);
             entries.Add(new FileSystemEntry(
-                info.Name,
                 info.FullName,
                 IsDirectory: false,
                 IsReparsePoint: info.Attributes.HasFlag(FileAttributes.ReparsePoint)));
