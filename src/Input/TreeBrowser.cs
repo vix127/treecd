@@ -1,4 +1,5 @@
 using Spectre.Console;
+using TreeCD.FileSystem;
 using TreeCD.Navigation;
 using TreeCD.Rendering;
 
@@ -7,31 +8,59 @@ namespace TreeCD.Input;
 /// <summary>
 /// Runs the interactive browse loop and returns the selected directory path.
 /// </summary>
-public static class TreeBrowser
+internal static class TreeBrowser
 {
-    private static readonly IAnsiConsole Console = AnsiConsole.Create(
-        new AnsiConsoleSettings
-        {
-            Out = new AnsiConsoleOutput(System.Console.Error)
-        });
-
-    public static string? Browse(string startPath, TreeCD.FileSystem.IFileSystem fileSystem)
+    /// <summary>
+    /// Runs the interactive browse loop.
+    /// </summary>
+    /// <param name="startPath">The directory to start browsing from.</param>
+    /// <param name="fileSystem">The file system to enumerate.</param>
+    /// <param name="console">The console the tree is drawn on.</param>
+    /// <param name="input">The source of key presses.</param>
+    /// <returns>
+    /// The selected directory, or <see langword="null"/> when the user cancels.
+    /// </returns>
+    public static string? Browse(
+        string startPath,
+        IFileSystem fileSystem,
+        IAnsiConsole console,
+        IConsoleInput? input = null)
     {
         ArgumentNullException.ThrowIfNull(startPath);
         ArgumentNullException.ThrowIfNull(fileSystem);
+        ArgumentNullException.ThrowIfNull(console);
 
-        if (System.Console.IsInputRedirected)
+        input ??= new SystemConsoleInput();
+
+        if (input.IsInputRedirected)
         {
             return null;
         }
 
+        try
+        {
+            return RunLoop(startPath, fileSystem, console, input);
+        }
+        finally
+        {
+            TryClear(console);
+            TryResetColor();
+        }
+    }
+
+    private static string? RunLoop(
+        string startPath,
+        IFileSystem fileSystem,
+        IAnsiConsole console,
+        IConsoleInput input)
+    {
         var navigator = new TreeNavigator(startPath, fileSystem);
 
         while (!navigator.IsCompleted && !navigator.IsCancelled)
         {
             try
             {
-                TreeRenderer.Render(navigator, Console);
+                TreeRenderer.Render(navigator, console);
             }
             catch
             {
@@ -42,7 +71,7 @@ public static class TreeBrowser
             ConsoleKeyInfo key;
             try
             {
-                key = System.Console.ReadKey(intercept: true);
+                key = input.ReadKey();
             }
             catch (InvalidOperationException)
             {
@@ -74,15 +103,30 @@ public static class TreeBrowser
             }
         }
 
+        return navigator.SelectedPath;
+    }
+
+    private static void TryClear(IAnsiConsole console)
+    {
         try
         {
-            Console.Clear();
+            console.Clear();
         }
         catch
         {
             // Ignore terminals that cannot be cleared.
         }
+    }
 
-        return navigator.SelectedPath;
+    private static void TryResetColor()
+    {
+        try
+        {
+            System.Console.ResetColor();
+        }
+        catch
+        {
+            // Best effort only.
+        }
     }
 }

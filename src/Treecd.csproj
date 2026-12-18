@@ -13,4 +13,13 @@
     <PackageReference Include="Spectre.Console" Version="0.57.2" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!--
+      The test project exercises internal seams such as Program.Run and the
+      renderer's viewport maths. Exposing them to the tests keeps them out of
+      the public surface of the application.
+    -->
+    <InternalsVisibleTo Include="Treecd.Tests" />
+  </ItemGroup>
+
 </Project>
