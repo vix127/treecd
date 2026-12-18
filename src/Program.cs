@@ -1,4 +1,5 @@
 using CommandLine;
+using Spectre.Console;
 using TreeCD.CommandLine;
 using TreeCD.FileSystem;
 using TreeCD.Input;
@@ -7,99 +8,141 @@ namespace TreeCD;
 
 public static class Program
 {
+    /// <summary>Exit code used when the user cancels the browser.</summary>
+    internal const int ExitCancelled = 1;
+
+    /// <summary>Exit code used for usage errors and runtime failures.</summary>
+    internal const int ExitError = 2;
+
     public static int Main(string[] args)
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
-        ParserFactory.Create().ParseArguments<Options>(args)
-            .WithParsed(static options =>
-            {
-                if (options.Help)
-                {
-                    WriteHelp();
-                    Environment.Exit(0);
-                }
-
-                if (options.Version)
-                {
-                    var version = typeof(Program).Assembly.GetName().Version;
-                    Console.WriteLine(version is null ? "treecd" : $"treecd {version}");
-                    Environment.Exit(0);
-                }
-
-                var startPath = options.StartPath ?? Directory.GetCurrentDirectory();
-
-                try
-                {
-                    startPath = Path.GetFullPath(startPath);
-                }
-                catch (Exception ex)
-                {
-                    Console.Error.WriteLine($"Invalid path: {ex.Message}");
-                    Environment.Exit(2);
-                }
-
-                if (!Directory.Exists(startPath))
-                {
-                    Console.Error.WriteLine($"Directory does not exist: {startPath}");
-                    Environment.Exit(2);
-                }
-
-                IFileSystem fileSystem = new PhysicalFileSystem();
-                string? selectedPath = null;
-                try
-                {
-                    selectedPath = TreeBrowser.Browse(startPath, fileSystem);
-                }
-                catch (Exception ex)
-                {
-                    Console.Error.WriteLine($"treecd failed: {ex.Message}");
-                    Environment.Exit(2);
-                }
-                finally
-                {
-                    try
-                    {
-                        Console.ResetColor();
-                    }
-                    catch
-                    {
-                        // Best effort only.
-                    }
-                }
-
-                if (selectedPath is null)
-                {
-                    Environment.Exit(1);
-                }
-
-                try
-                {
-                    Directory.SetCurrentDirectory(selectedPath);
-                    Environment.CurrentDirectory = selectedPath;
-                }
-                catch (Exception ex)
-                {
-                    Console.Error.WriteLine($"Could not change directory: {ex.Message}");
-                    Environment.Exit(2);
-                }
-
-                Console.WriteLine(selectedPath);
-                Environment.Exit(0);
-            })
-            .WithNotParsed(errors =>
-            {
-                foreach (var error in errors)
-                {
-                    Console.Error.WriteLine($"treecd: {ErrorMessages.Describe(error)}");
-                }
-
-                Console.Error.WriteLine("Try 'treecd --help' for more information.");
-                Environment.Exit(2);
-            });
-
-        return -1;
+        return Run(args, System.Console.Out, System.Console.Error);
     }
+
+    /// <summary>
+    /// Runs <c>treecd</c> and returns the exit code instead of terminating the process.
+    /// </summary>
+    /// <param name="args">The command-line arguments.</param>
+    /// <param name="output">Receives the selected directory on success.</param>
+    /// <param name="error">Receives diagnostics.</param>
+    /// <param name="browse">
+    /// Runs the interactive browser over a directory and returns the selected path,
+    /// or <see langword="null"/> when the user cancels. Defaults to the real browser.
+    /// </param>
+    internal static int Run(
+        string[] args,
+        TextWriter output,
+        TextWriter error,
+        Func<string, string?>? browse = null)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(error);
+
+        browse ??= static path => TreeBrowser.Browse(
+            path,
+            new PhysicalFileSystem(),
+            CreateBrowserConsole(),
+            new SystemConsoleInput());
+
+        return ParserFactory.Create().ParseArguments<Options>(args).MapResult(
+            options => Execute(options, output, error, browse),
+            parseErrors => ReportErrors(parseErrors, error));
+    }
+
+    private static int Execute(
+        Options options,
+        TextWriter output,
+        TextWriter error,
+        Func<string, string?> browse)
+    {
+        if (options.Help)
+        {
+            output.WriteLine(HelpText);
+            return 0;
+        }
+
+        if (options.Version)
+        {
+            output.WriteLine(VersionText());
+            return 0;
+        }
+
+        var startPath = options.StartPath ?? Directory.GetCurrentDirectory();
+
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(startPath);
+        }
+        catch (Exception ex)
+        {
+            error.WriteLine($"Invalid path: {ex.Message}");
+            return ExitError;
+        }
+
+        if (!Directory.Exists(fullPath))
+        {
+            error.WriteLine($"Directory does not exist: {fullPath}");
+            return ExitError;
+        }
+
+        string? selectedPath;
+        try
+        {
+            selectedPath = browse(fullPath);
+        }
+        catch (Exception ex)
+        {
+            error.WriteLine($"treecd failed: {ex.Message}");
+            return ExitError;
+        }
+
+        if (selectedPath is null)
+        {
+            return ExitCancelled;
+        }
+
+        try
+        {
+            Directory.SetCurrentDirectory(selectedPath);
+            Environment.CurrentDirectory = selectedPath;
+        }
+        catch (Exception ex)
+        {
+            error.WriteLine($"Could not change directory: {ex.Message}");
+            return ExitError;
+        }
+
+        output.WriteLine(selectedPath);
+        return 0;
+    }
+
+    private static int ReportErrors(IEnumerable<Error> errors, TextWriter error)
+    {
+        foreach (var parseError in errors)
+        {
+            error.WriteLine($"treecd: {ErrorMessages.Describe(parseError)}");
+        }
+
+        error.WriteLine("Try 'treecd --help' for more information.");
+        return ExitError;
+    }
+
+    private static string VersionText()
+    {
+        var version = typeof(Program).Assembly.GetName().Version;
+
+        return version is null ? "treecd" : $"treecd {version}";
+    }
+
+    private static IAnsiConsole CreateBrowserConsole() => AnsiConsole.Create(
+        new AnsiConsoleSettings
+        {
+            Out = new AnsiConsoleOutput(System.Console.Error)
+        });
 
     private const string HelpText = """
         Usage: treecd [DIRECTORY]
@@ -117,6 +160,4 @@ public static class Program
           Enter            Select the highlighted directory and exit.
           Esc or Q         Cancel without changing directory.
         """;
-
-    private static void WriteHelp() => Console.WriteLine(HelpText);
 }

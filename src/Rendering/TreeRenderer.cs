@@ -9,23 +9,36 @@ namespace TreeCD.Rendering;
 /// </summary>
 public static class TreeRenderer
 {
-    public static void Render(TreeNavigator navigator, IAnsiConsole console)
+    /// <summary>The window height assumed when the real terminal size cannot be read.</summary>
+    internal const int DefaultWindowHeight = 30;
+
+    /// <summary>
+    /// Renders the tree, sizing the viewport to the current terminal.
+    /// </summary>
+    /// <param name="navigator">The navigation state to render.</param>
+    /// <param name="console">The console to draw on.</param>
+    public static void Render(TreeNavigator navigator, IAnsiConsole console) =>
+        Render(navigator, console, GetWindowHeight());
+
+    /// <summary>
+    /// Renders the tree into a viewport of the given height.
+    /// </summary>
+    /// <param name="navigator">The navigation state to render.</param>
+    /// <param name="console">The console to draw on.</param>
+    /// <param name="windowHeight">The number of terminal rows available.</param>
+    internal static void Render(TreeNavigator navigator, IAnsiConsole console, int windowHeight)
     {
         ArgumentNullException.ThrowIfNull(navigator);
         ArgumentNullException.ThrowIfNull(console);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(windowHeight);
 
         try { console.Clear(); } catch { }
-
-        if (!SafeConsole(out var windowWidth, out var windowHeight))
-        {
-            windowWidth = 120;
-            windowHeight = 30;
-        }
 
         console.MarkupLine($"[bold]treecd[/]  {Markup.Escape(navigator.Root.FullPath)}");
         console.MarkupLine("[grey]Up/Down move  Right expand  Left collapse  Enter select  Esc/Q quit[/]");
 
-        if (!string.IsNullOrEmpty(navigator.StatusMessage))
+        var hasStatus = !string.IsNullOrEmpty(navigator.StatusMessage);
+        if (hasStatus)
         {
             console.MarkupLine($"[yellow]{Markup.Escape(navigator.StatusMessage)}[/]");
         }
@@ -37,16 +50,12 @@ public static class TreeRenderer
             return;
         }
 
-        const int headerLines = 4;
-        var pageSize = Math.Max(5, windowHeight - headerLines - 1);
-        var startIndex = 0;
-        if (navigator.SelectedIndex >= pageSize)
-        {
-            startIndex = navigator.SelectedIndex - (pageSize / 2);
-        }
-
-        startIndex = Math.Clamp(startIndex, 0, Math.Max(0, visible.Count - pageSize));
-        var endIndex = Math.Min(visible.Count, startIndex + pageSize);
+        // The title and the key hints always take two rows; the status message
+        // adds a third one when it is present. One further row is left free so
+        // the tree never fills the terminal to its very last row.
+        var headerLines = hasStatus ? 3 : 2;
+        var pageSize = Math.Max(1, windowHeight - headerLines - 1);
+        var (startIndex, endIndex) = ComputeVisibleRange(visible.Count, navigator.SelectedIndex, pageSize);
 
         for (var i = startIndex; i < endIndex; i++)
         {
@@ -75,7 +84,8 @@ public static class TreeRenderer
             var line = $"{indent}{marker} {name}";
             if (i == navigator.SelectedIndex)
             {
-                // Pad and highlight the selected row.
+                // Highlight the selected row. The inner color of the entry wins,
+                // so the row is distinguished by its background.
                 console.MarkupLine($"[black on white]{line}[/]");
             }
             else
@@ -83,6 +93,37 @@ public static class TreeRenderer
                 console.MarkupLine(line);
             }
         }
+    }
+
+    /// <summary>
+    /// Computes the half-open range of entries that fit into the viewport while
+    /// keeping the selected entry visible.
+    /// </summary>
+    /// <param name="totalCount">The total number of visible entries.</param>
+    /// <param name="selectedIndex">The index of the selected entry.</param>
+    /// <param name="pageSize">The number of rows available for entries.</param>
+    /// <returns>The first index to render and the index just past the last one.</returns>
+    internal static (int Start, int End) ComputeVisibleRange(int totalCount, int selectedIndex, int pageSize)
+    {
+        if (totalCount <= 0)
+        {
+            return (0, 0);
+        }
+
+        if (pageSize < 1)
+        {
+            pageSize = 1;
+        }
+
+        var start = 0;
+        if (selectedIndex >= pageSize)
+        {
+            start = selectedIndex - (pageSize / 2);
+        }
+
+        start = Math.Clamp(start, 0, Math.Max(0, totalCount - pageSize));
+
+        return (start, Math.Min(totalCount, start + pageSize));
     }
 
     private static int GetDepth(FileSystemNode node, FileSystemNode root)
@@ -98,19 +139,17 @@ public static class TreeRenderer
         return depth;
     }
 
-    private static bool SafeConsole(out int width, out int height)
+    private static int GetWindowHeight()
     {
         try
         {
-            width = Console.WindowWidth;
-            height = Console.WindowHeight;
-            return width > 0 && height > 0;
+            var height = System.Console.WindowHeight;
+
+            return height > 0 ? height : DefaultWindowHeight;
         }
         catch
         {
-            width = 0;
-            height = 0;
-            return false;
+            return DefaultWindowHeight;
         }
     }
 }
